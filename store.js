@@ -173,6 +173,7 @@ const Store = {
     if (!Number.isSafeInteger(r.amount) || r.amount < 0) throw new BadInput('금액이 올바르지 않습니다.');
     if (!r.wreath) r.wreath_note = '';
     if (r.dir === 'in' && r.method === '봉투') r.attend ||= '참석';
+    if (r.dir === 'out' && (!old || old.attend)) r.attend ||= '불참';
     if (!r.amount && !r.wreath && r.attend !== '참석') throw new BadInput('금액이나 화환 중 하나는 입력해 주세요.');
     const done = await this.change(draft => {
       let person = data.person_id ? this.findPerson(draft, data.person_id) : draft.putPerson(this.cleanPerson(data.person));

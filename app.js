@@ -86,7 +86,7 @@ function renderPeople() {
 }
 
 const eventName = r => esc(r.kind) + (r.detail ? ` (${esc(r.detail)})` : '');
-const what = r => [r.amount && won(r.amount), r.wreath && '화환'].filter(Boolean).join(' + ') || '참석';
+const what = r => [r.amount && won(r.amount), r.wreath && '화환'].filter(Boolean).join(' + ') || '금액 없음';
 
 function renderDetail() {
   const p = byId.get(ui.sel);
@@ -97,7 +97,7 @@ function renderDetail() {
   const col = d => {
     const s = p[d];
     return `<section class="side ${d}"><h3 class="t-${d}">${d === 'in' ? '받은 것' : '보낸 것'}</h3>
-      <div class="total">${s.list.length ? [s.amount && won(s.amount), s.wreath && `화환 ${s.wreath}`].filter(Boolean).join(' + ') || '참석' : '<span class="none">없음</span>'}</div>
+      <div class="total">${s.list.length ? [s.amount && won(s.amount), s.wreath && `화환 ${s.wreath}`].filter(Boolean).join(' + ') || '금액 없음' : '<span class="none">없음</span>'}</div>
       <button class="btn ${d}" data-new="${d}">${d === 'in' ? '받은 것' : '보낸 것'} 추가</button>
       ${s.list.map(r => `<button class="entry" data-edit="${esc(r.id)}">
         <span class="small">${esc(r.date) || '날짜 없음'}</span><b>${eventName(r)}</b><span>${what(r)}</span><span>${attendMark(attendOf(r))}</span>
@@ -180,6 +180,10 @@ function syncForm() {
   $('fkind').hidden = form.kind.value !== '기타';
   $('fwreath').hidden = !form.wreath.value;
   $('wreathYes').textContent = isIn ? '화환 받음' : '화환 보냄';
+  // 보낸 기록은 참석 아니면 불참이다. 엑셀에 다른 말이 적혀 있던 기록만 확인 필요로 둘 수 있다
+  const ask = $('attendAsk');
+  ask.hidden = !isIn && !(editing && !editing.attend);
+  if (ask.hidden && !form.attend.value) choose('attend', '불참');
   $('attendLabel').textContent = isIn ? '상대방 참석 여부' : '내 참석 여부';
 }
 
@@ -247,7 +251,10 @@ $('known').addEventListener('click', e => {
   setPerson(null);
   $('forg').focus();
 });
-$('recForm').addEventListener('change', syncForm);
+$('recForm').addEventListener('change', e => {
+  if (e.target.name === 'dir' && !editing) choose('attend', '');
+  syncForm();
+});
 $('quick').addEventListener('click', e => { if (e.target.dataset.n) $('famount').value = e.target.dataset.n; });
 
 async function saveRecord(more) {

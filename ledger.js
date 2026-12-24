@@ -136,7 +136,8 @@ class Ledger {
         const notes = {amount: m1, wreath: m2, date: date || !text(v(b.date)) ? '' : `날짜 칸: ${text(v(b.date))}`, attend: m4};
         this.records.push({
           id: `${p.id}/${n}`, person_id: p.id, dir: 'out', kind: b.kind, detail: b.detail ? text(v(b.detail)) : '', date, amount: won, wreath: sent,
-          wreath_note: what, attend: state, method: '', memo: Object.values(notes).filter(Boolean).join(', '), at: {row: r, block: n}, notes,
+          wreath_note: what, attend: text(v(b.attend)) ? state : '불참', method: '',  // 내가 간 행사는 적어 두므로 빈칸은 불참이다
+          memo: Object.values(notes).filter(Boolean).join(', '), at: {row: r, block: n}, notes,
         });
       });
     }
@@ -148,7 +149,7 @@ class Ledger {
       const [won, m1] = money(amount), got = text(dir) === '받음';
       this.records.push({
         id: `추가/${r}`, person_id: p.id, dir: got ? 'in' : 'out', kind: text(kind), detail: text(detail), date: day(date), amount: won,
-        wreath: text(sent) || text(note) ? 1 : 0, wreath_note: text(note), attend: text(state) || (got && text(method) === '봉투' ? '참석' : ''), method: text(method), memo: [text(memo), m1].filter(Boolean).join(', '), at: {row: r, block: EXTRA},
+        wreath: text(sent) || text(note) ? 1 : 0, wreath_note: text(note), attend: text(state) || (!got ? '불참' : text(method) === '봉투' ? '참석' : ''), method: text(method), memo: [text(memo), m1].filter(Boolean).join(', '), at: {row: r, block: EXTRA},
       });
     });
     this.records.sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.id.localeCompare(b.id));
@@ -195,6 +196,7 @@ class Ledger {
     };
     // 바뀐 칸만 고친다. 메모가 바뀌었거나 메모가 든 칸을 고칠 때는 메모를 참석 칸에 모아 적는다
     const whole = !old || r.memo !== old.memo || Object.keys(changed).some(k => changed[k] && notes[k]);
+    if ((whole || changed.attend) && !r.memo) r.attend ||= '불참';
     if (changed.detail) set('detail', r.detail);
     if (changed.amount || (whole && notes.amount)) set('amount', moneyCell(r.amount));
     if (changed.wreath || (whole && notes.wreath)) set('wreath', r.wreath ? r.wreath_note || '보냄' : null);
@@ -212,6 +214,7 @@ class Ledger {
     return {...r, at};
   }
   fillExtra(row, person, r) {
+    r = {...r, attend: r.attend || (r.dir === 'out' ? '불참' : r.method === '봉투' ? '참석' : '')};
     const now = [r.dir === 'in' ? '받음' : '보냄', r.date && {date: r.date}, person.name, person.org, r.kind, r.detail, moneyCell(r.amount), r.wreath ? '화환' : null, r.wreath_note, r.attend, r.method, r.memo];
     const style = this.main.style(2, 1);
     now.forEach((v, i) => { if (text(this.extra.value(row, i + 1)) !== text(v?.date || v)) this.extra.set(row, i + 1, v, this.extra.cells(row).has(i + 1) ? undefined : style); });
