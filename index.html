@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1b2130">
+<link rel="manifest" href="manifest.webmanifest">
+<title>부조금·화환 기록</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='6' width='14' height='20' fill='%231d5c8f'/%3E%3Crect x='16' y='6' width='14' height='20' fill='%23b1344a'/%3E%3C/svg%3E">
+<style>
+/* 청실·홍실: 받은 것은 청, 보낸 것은 홍으로 화면 전체에서 통일 */
+:root {
+  color-scheme: light;
+  --ink: #1b2130; --sub: #5b6475; --line: #dfe3ea; --bg: #f3f5f8; --card: #fff; --hover: #f7f9fc;
+  --in: #1d5c8f; --in-bg: #e6f0f8; --out: #b1344a; --out-bg: #fbeaed;
+  --r: 8px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); display: flex; flex-direction: column;
+  font: 16px/1.5 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  font-variant-numeric: tabular-nums; word-break: keep-all;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #7fb2dc; outline-offset: 1px; }
+h1, h2, h3, p { margin: 0; }
+[hidden] { display: none !important; }
+
+header {
+  flex: none; display: flex; align-items: center; gap: 24px; padding: 0 24px; min-height: 64px;
+  background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap;
+}
+h1 { font-size: 20px; white-space: nowrap; }
+nav { display: flex; gap: 4px; align-self: stretch; }
+nav button { border: 0; background: none; padding: 0 14px; min-height: 64px; color: var(--sub); border-bottom: 3px solid transparent; }
+nav button[aria-current="page"] { color: var(--ink); font-weight: 700; border-color: var(--ink); }
+.right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 16px;
+  border: 1px solid #c4cad6; background: var(--card); border-radius: var(--r); white-space: nowrap;
+  text-decoration: none; color: var(--ink);
+}
+.btn:hover { background: var(--hover); }
+.btn.main { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
+.btn.main:hover { background: #333c50; }
+.btn.in { color: var(--in); border-color: var(--in); }
+.btn.out { color: var(--out); border-color: var(--out); }
+.btn.quiet { border-color: transparent; background: none; color: var(--sub); }
+.btn.danger { border-color: transparent; background: none; color: var(--out); }
+
+main { flex: 1; min-height: 0; padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
+.bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field, .bar input, .bar select {
+  min-height: 42px; padding: 0 12px; border: 1px solid #c4cad6; border-radius: var(--r); background: var(--card);
+}
+.bar input { width: 280px; }
+.seg { display: inline-flex; border: 1px solid #c4cad6; border-radius: var(--r); overflow: hidden; background: var(--card); }
+.seg button { border: 0; background: none; min-height: 40px; padding: 0 14px; border-left: 1px solid var(--line); color: var(--sub); }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.seg button:focus-visible { outline-offset: -3px; }
+
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(620px, 1.2fr) minmax(400px, 1fr); gap: 16px; }
+.pane { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow: auto; min-height: 0; }
+#recordsView { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+#peopleView { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+#recordsView .pane { flex: 1; }
+
+table { width: 100%; border-collapse: collapse; }
+th {
+  position: sticky; top: 0; background: var(--card); text-align: left; font-size: 14px; font-weight: 600;
+  color: var(--sub); padding: 10px 12px; box-shadow: inset 0 -1px var(--line); white-space: nowrap; z-index: 1;
+}
+th button { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; }
+th[aria-sort] button { color: var(--ink); }
+th[aria-sort="ascending"] button::after { content: " ▲"; font-size: 10px; }
+th[aria-sort="descending"] button::after { content: " ▼"; font-size: 10px; }
+td { padding: 9px 12px; border-bottom: 1px solid #edf0f4; vertical-align: middle; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--hover); }
+tbody tr[aria-selected="true"] { background: #eaeef5; }
+.name { border: 0; background: none; padding: 0; font-weight: 700; text-align: left; }
+.small { font-size: 14px; color: var(--sub); }
+.nowrap { white-space: nowrap; }
+.amt { font-weight: 700; white-space: nowrap; }
+.amt.in, .t-in { color: var(--in); } .amt.out, .t-out { color: var(--out); }
+.none { color: #a3abb9; }
+.tag { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 99px; white-space: nowrap; background: #eceff4; color: var(--sub); }
+.tag.in { background: var(--in-bg); color: var(--in); } .tag.out { background: var(--out-bg); color: var(--out); }
+#status { font-size: 14px; } #status.ok { color: var(--sub); } #status.warn { color: var(--out); }
+#back { display: none; }
+#export { margin-left: auto; }
+.empty { padding: 48px 24px; text-align: center; color: var(--sub); }
+
+#detail { padding: 22px 24px; }
+.who { display: flex; align-items: flex-start; gap: 12px; }
+.who h2 { font-size: 26px; line-height: 1.3; overflow-wrap: anywhere; }
+.who .btn { margin-left: auto; }
+.facing { display: grid; grid-template-columns: 1fr 1fr; margin-top: 20px; }
+.side { padding: 0 18px 4px 0; border-top: 3px solid var(--in); }
+.side.out { padding: 0 0 4px 18px; border-top-color: var(--out); border-left: 1px solid var(--line); }
+.side h3 { font-size: 15px; margin-top: 12px; }
+.total { font-size: 24px; font-weight: 700; line-height: 1.35; }
+.side .btn { width: 100%; margin: 12px 0 8px; }
+.entry { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 12px 4px; }
+.entry:hover { background: var(--hover); }
+.entry b { font-size: 17px; }
+.entry span { display: block; overflow-wrap: anywhere; }
+
+.sums { display: flex; gap: 12px; flex-wrap: wrap; }
+.sums div { padding: 8px 16px; border-radius: var(--r); background: var(--in-bg); color: var(--in); }
+.sums div.out { background: var(--out-bg); color: var(--out); }
+
+dialog { border: 0; border-radius: 12px; padding: 0; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); color: var(--ink); box-shadow: 0 20px 60px #1b213055; }
+dialog::backdrop { background: #1b213080; }
+form { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+.fhead { padding: 18px 24px 12px; font-size: 20px; }
+.fbody { padding: 4px 24px 16px; overflow: auto; display: grid; gap: 16px; }
+.ffoot { padding: 14px 24px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ffoot .btn:first-of-type { margin-right: auto; }
+.row label, .row .lab { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.row .field { width: 100%; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { font-size: 14px; font-weight: 600; margin-bottom: 6px; padding: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { position: relative; }
+.chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; width: 100%; height: 100%; }
+.chip span, .chips > button { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border: 1px solid #c4cad6; border-radius: 99px; background: var(--card); }
+.chip input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip input:focus-visible + span { outline: 3px solid #7fb2dc; outline-offset: 1px; }
+.dirs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dirs .chip span { width: 100%; justify-content: center; min-height: 48px; border-radius: var(--r); font-weight: 700; }
+.dirs .chip input[value="out"]:checked + span { background: var(--out); border-color: var(--out); }
+.dirs .chip input[value="in"]:checked + span { background: var(--in); border-color: var(--in); }
+.money { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.money input { width: 130px !important; text-align: right; font-size: 20px; font-weight: 700; }
+.pick { position: relative; }
+#options { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: 4px; background: var(--card); border: 1px solid #c4cad6; border-radius: var(--r); box-shadow: 0 8px 24px #1b213026; max-height: 260px; overflow: auto; }
+#options button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 12px; }
+#options button:hover, #options button.on { background: #eaeef5; }
+#known { margin-top: 8px; padding: 10px 14px; background: var(--bg); border-radius: var(--r); }
+#known li { margin: 2px 0; } #known ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 140px; overflow: auto; }
+.link { border: 0; background: none; padding: 0; text-decoration: underline; color: var(--sub); font-size: 14px; }
+.err { color: var(--out); font-weight: 600; flex-basis: 100%; }
+
+#toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 20px; border-radius: var(--r); display: flex; gap: 16px; align-items: center; box-shadow: 0 8px 24px #1b213055; margin: 0; border: 0; inset-block-start: auto; }
+#toast:not(:popover-open) { display: none; }
+#toast button { border: 0; background: none; color: #a9d2f3; font-weight: 700; padding: 0; }
+
+@media (max-width: 1100px) {
+  html, body { height: auto; }
+  .split { grid-template-columns: 1fr; }
+  #detail { order: -1; }
+  .pane { overflow: visible; }
+  #listPane, #recordsPane { overflow-x: auto; }
+}
+@media (max-width: 700px) {
+  header { padding: 10px 14px 0; gap: 0 12px; }
+  h1 { font-size: 18px; }
+  nav { order: 3; width: 100%; }
+  nav button { flex: 1; min-height: 46px; }
+  .right { order: 2; width: 100%; margin: 0; }
+  #status { padding: 4px 0; }
+  /* 기록하기는 엄지가 닿는 아래쪽에 고정 */
+  #add { position: fixed; left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom)); min-height: 52px; z-index: 3; font-size: 17px; box-shadow: 0 6px 20px #1b213040; }
+  main { padding: 12px 14px 88px; }
+  .bar input { width: 100%; min-height: 46px; }
+  .bar select { flex: 1; min-width: 0; min-height: 44px; }
+  .seg { width: 100%; } .seg button { flex: 1; min-height: 44px; padding: 0 4px; font-size: 14px; }
+  #rel span { display: block; }
+  #export { width: 100%; }
+  .sums { gap: 8px; } .sums div { width: 100%; padding: 6px 12px; }
+
+  #listPane, #recordsPane { overflow: visible; }
+  td { padding: 11px 10px; } th { padding: 9px 10px; }
+  #heads th:nth-child(2), #heads th:nth-child(5), #people td:nth-child(2), #people td:nth-child(5) { display: none; }
+  #people td:nth-child(1) { width: 44%; overflow-wrap: anywhere; }
+  #people td.nowrap { white-space: normal; }
+
+  /* 이름을 누르면 상세가 화면 전체를 쓴다 */
+  #detail { display: none; padding: 8px 14px 20px; }
+  body.detail #detail { display: block; }
+  body.detail #peopleView .bar, body.detail #listPane { display: none; }
+  #back { display: inline-flex; padding: 0 8px 0 0; }
+  .who h2 { font-size: 24px; } .total { font-size: 20px; }
+  .side { padding-right: 10px; } .side.out { padding-left: 10px; }
+  .side .btn { padding: 0 6px; min-height: 44px; }
+
+  /* 전체 기록은 한 건을 두세 줄로 */
+  #recordsPane thead { display: none; }
+  #recordsPane table, #recordsPane tbody { display: block; }
+  #recordsPane tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; padding: 11px 12px; border-bottom: 1px solid #edf0f4; }
+  #recordsPane td { padding: 0; border: 0; }
+  #recordsPane td:nth-child(2) { grid-area: 1 / 1; }
+  #recordsPane td:nth-child(3) { grid-area: 1 / 2; }
+  #recordsPane td:nth-child(5) { grid-area: 1 / 3; text-align: right; }
+  #recordsPane td:nth-child(1) { grid-area: 2 / 1; font-size: 14px; color: var(--sub); }
+  #recordsPane td:nth-child(4) { grid-area: 2 / 2; font-size: 15px; }
+  #recordsPane td:nth-child(6) { grid-area: 2 / 3; text-align: right; font-size: 14px; }
+  #recordsPane td:nth-child(6) .small { display: none; }
+  #recordsPane td:nth-child(7) { grid-area: 3 / 1; font-size: 14px; color: var(--sub); }
+  #recordsPane td:nth-child(8) { grid-area: 3 / 2 / auto / span 2; }
+  #recordsPane td:empty { display: none; }
+
+  dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  form { height: 100%; max-height: none; }
+  .fbody { flex: 1; align-content: start; padding: 4px 16px 16px; } .fhead { padding: 14px 16px 10px; }
+  .ffoot { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .ffoot .btn { min-height: 48px; padding: 0 14px; }
+  .chip span, .chips > button { min-height: 44px; }
+  .two { gap: 10px; }
+  #toast { bottom: 84px; width: max-content; max-width: calc(100vw - 28px); }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>부조금·화환 기록</h1>
+  <nav>
+    <button data-tab="people" aria-current="page">사람별</button>
+    <button data-tab="records">전체 기록</button>
+  </nav>
+  <div class="right">
+    <p id="status" role="status" hidden></p>
+    <button class="btn" id="open" hidden>원본 엑셀 열기</button>
+    <button class="btn main" id="add">기록하기</button>
+  </div>
+</header>
+
+<main>
+  <section id="peopleView">
+    <div class="bar">
+      <input id="q" type="search" placeholder="이름이나 회사로 찾기" aria-label="이름이나 회사로 찾기" autocomplete="off">
+      <select id="grp" aria-label="분류"></select>
+      <div class="seg" id="rel" role="group" aria-label="주고받은 상태"></div>
+    </div>
+    <div class="split">
+      <div class="pane" id="listPane">
+        <table>
+          <thead><tr id="heads"></tr></thead>
+          <tbody id="people"></tbody>
+        </table>
+        <p class="empty" id="noPeople" hidden>찾는 분이 없습니다.</p>
+      </div>
+      <div class="pane" id="detail"></div>
+    </div>
+  </section>
+
+  <section id="recordsView" hidden>
+    <div class="bar">
+      <input id="rq" type="search" placeholder="이름, 회사, 메모로 찾기" aria-label="이름, 회사, 메모로 찾기" autocomplete="off">
+      <div class="seg" id="rdir" role="group" aria-label="구분">
+        <button data-v="" aria-pressed="true">전체</button><button data-v="in" aria-pressed="false">받음</button><button data-v="out" aria-pressed="false">보냄</button>
+      </div>
+      <select id="rkind" aria-label="행사"></select>
+      <select id="ryear" aria-label="연도"></select>
+      <button class="btn" id="export">전체를 엑셀용으로 저장</button>
+    </div>
+    <p class="small" id="opened" hidden>열린 파일: <b></b> <button class="link" id="other">다른 파일 열기</button></p>
+    <div class="sums" id="sums"></div>
+    <div class="pane" id="recordsPane">
+      <table>
+        <thead><tr><th>날짜</th><th>구분</th><th>이름</th><th>행사</th><th>금액</th><th>화환</th><th>참석</th><th>메모</th></tr></thead>
+        <tbody id="records"></tbody>
+      </table>
+      <p class="empty" id="noRecords" hidden>조건에 맞는 기록이 없습니다.</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="recDialog" aria-labelledby="recTitle">
+  <form id="recForm" novalidate>
+    <h2 class="fhead" id="recTitle"></h2>
+    <div class="fbody">
+      <fieldset>
+        <legend>구분</legend>
+        <div class="dirs">
+          <label class="chip"><input type="radio" name="dir" value="out"><span>내가 보냄</span></label>
+          <label class="chip"><input type="radio" name="dir" value="in"><span>내가 받음</span></label>
+        </div>
+      </fieldset>
+
+      <div class="row">
+        <label for="fname">이름</label>
+        <div class="pick">
+          <input class="field" id="fname" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="options">
+          <div id="options" hidden></div>
+        </div>
+        <div id="known" hidden></div>
+      </div>
+      <div class="two" id="newPerson" hidden>
+        <div class="row"><label for="forg">회사·소속</label><input class="field" id="forg" autocomplete="off"></div>
+        <div class="row"><label for="fgrp">분류</label><input class="field" id="fgrp" list="grpList" placeholder="거래처, 친구…" autocomplete="off"></div>
+      </div>
+
+      <fieldset>
+        <legend>행사</legend>
+        <div class="chips" id="kinds"></div>
+        <input class="field" id="fkind" placeholder="어떤 행사인가요? 예: 조모상, 칠순" aria-label="기타 행사 이름" style="width:100%;margin-top:8px" hidden>
+      </fieldset>
+
+      <div class="two">
+        <div class="row"><label for="fdate">날짜</label><input class="field" id="fdate" type="date" max="9999-12-31"></div>
+        <div class="row"><label for="fdetail">누구의 행사 (선택)</label><input class="field" id="fdetail" placeholder="장남, 차녀…" autocomplete="off"></div>
+      </div>
+
+      <div class="row">
+        <label for="famount">금액</label>
+        <div class="money"><input class="field" id="famount" type="number" min="0" step="any" inputmode="decimal"> 만원</div>
+        <div class="chips" id="quick"></div>
+      </div>
+
+      <fieldset>
+        <legend>화환</legend>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="wreath" value=""><span>없음</span></label>
+          <label class="chip"><input type="radio" name="wreath" value="1"><span id="wreathYes"></span></label>
+        </div>
+        <input class="field" id="fwreath" placeholder="화환 가격, 주문처, 리본 문구 (선택)" aria-label="화환 내용" style="width:100%;margin-top:8px" autocomplete="off" hidden>
+      </fieldset>
+
+      <fieldset>
+        <legend id="attendLabel"></legend>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="attend" value="참석"><span>참석</span></label>
+          <label class="chip"><input type="radio" name="attend" value="불참"><span>불참</span></label>
+          <label class="chip"><input type="radio" name="attend" value=""><span>모름</span></label>
+        </div>
+      </fieldset>
+
+      <div class="two">
+        <div class="row"><label for="fmethod">전달 방법 (선택)</label><input class="field" id="fmethod" list="methodList" placeholder="봉투, 계좌이체…" autocomplete="off"></div>
+        <div class="row"><label for="fmemo">메모 (선택)</label><input class="field" id="fmemo" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="ffoot">
+      <p class="err" id="recErr" role="alert" hidden></p>
+      <button type="button" class="btn quiet" data-close>취소</button>
+      <button type="button" class="btn danger" id="recDelete">기록 지우기</button>
+      <button type="button" class="btn" id="recNext">저장 후 계속</button>
+      <button type="submit" class="btn main">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="perDialog" aria-labelledby="perTitle">
+  <form id="perForm" novalidate>
+    <h2 class="fhead" id="perTitle">정보 고치기</h2>
+    <div class="fbody">
+      <div class="row"><label for="pname">이름</label><input class="field" id="pname" autocomplete="off"></div>
+      <div class="two">
+        <div class="row"><label for="porg">회사·소속</label><input class="field" id="porg" autocomplete="off"></div>
+        <div class="row"><label for="pgrp">분류</label><input class="field" id="pgrp" list="grpList" autocomplete="off"></div>
+      </div>
+      <div class="row"><label for="pmemo">메모</label><input class="field" id="pmemo" autocomplete="off"></div>
+    </div>
+    <div class="ffoot">
+      <p class="err" id="perErr" role="alert" hidden></p>
+      <button type="button" class="btn quiet" data-close>취소</button>
+      <button type="button" class="btn danger" id="perDelete">명단에서 지우기</button>
+      <button type="submit" class="btn main">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<datalist id="grpList"></datalist>
+<datalist id="methodList"><option>봉투<option>계좌이체<option>카카오페이</datalist>
+<div id="toast" popover="manual" role="status"><span></span><button hidden>되돌리기</button></div>
+
+<script src="xlsx.js"></script>
+<script src="ledger.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
