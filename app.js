@@ -138,6 +138,7 @@ function renderRecords() {
 // ---------- 기록 입력 창 ----------
 let editing = null;      // 고치는 중인 기록
 let person = null;       // 고른 사람
+let picked = false;      // 참석 여부를 직접 골랐다
 let forceNew = false;    // 같은 이름이지만 다른 사람으로 등록
 
 $('kinds').innerHTML = [...KINDS, '기타'].map(k => `<label class="chip"><input type="radio" name="kind" value="${k}"><span>${k}</span></label>`).join('');
@@ -148,7 +149,7 @@ const choose = (name, value) => { for (const el of form[name]) el.checked = el.v
 
 function openRecord(rec, preset = {}) {
   editing = rec;
-  forceNew = false;
+  forceNew = picked = false;
   const r = rec || {dir: 'out', kind: '', detail: '', date: today(), amount: 0, wreath: 0, wreath_note: '', attend: '', method: '', memo: '', ...preset};
   $('recTitle').textContent = rec ? '기록 고치기' : '기록하기';
   $('recDelete').hidden = !rec;
@@ -169,6 +170,7 @@ function openRecord(rec, preset = {}) {
   if (!person) $('fname').value = '';
   setPerson(person);
   fail('recErr');
+  if (!rec) guessAttend();
   syncForm();
   if (!$('recDialog').open) $('recDialog').showModal();
   $('recForm').querySelector('.fbody').scrollTop = 0;
@@ -180,12 +182,12 @@ function syncForm() {
   $('fkind').hidden = form.kind.value !== '기타';
   $('fwreath').hidden = !form.wreath.value;
   $('wreathYes').textContent = isIn ? '화환 받음' : '화환 보냄';
-  // 보낸 기록은 참석 아니면 불참이다. 엑셀에 다른 말이 적혀 있던 기록만 확인 필요로 둘 수 있다
-  const ask = $('attendAsk');
-  ask.hidden = !isIn && !(editing && !editing.attend);
-  if (ask.hidden && !form.attend.value) choose('attend', '불참');
+  $('attendAsk').hidden = !editing || !!editing.attend;  // 엑셀에 다른 말이 적혀 있던 기록만 그대로 둘 수 있다
   $('attendLabel').textContent = isIn ? '상대방 참석 여부' : '내 참석 여부';
 }
+
+// 직접 고르기 전에는 받은 것은 방법에 따라, 보낸 것은 불참으로 골라 둔다
+function guessAttend() { if (!picked) choose('attend', form.dir.value === 'in' ? usualAttend($('fmethod').value.trim()) : '불참'); }
 
 function sameName() { const n = norm($('fname').value); return n ? people.filter(p => norm(p.name) === n) : []; }
 
@@ -252,9 +254,11 @@ $('known').addEventListener('click', e => {
   $('forg').focus();
 });
 $('recForm').addEventListener('change', e => {
-  if (e.target.name === 'dir' && !editing) choose('attend', '');
+  if (e.target.name === 'attend') picked = true;
+  if (e.target.name === 'dir') guessAttend();
   syncForm();
 });
+$('fmethod').addEventListener('input', () => { if (form.dir.value === 'in') guessAttend(); });
 $('quick').addEventListener('click', e => { if (e.target.dataset.n) $('famount').value = e.target.dataset.n; });
 
 async function saveRecord(more) {

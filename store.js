@@ -172,7 +172,7 @@ const Store = {
     if (!r.kind) throw new BadInput('어떤 행사인지 골라 주세요.');
     if (!Number.isSafeInteger(r.amount) || r.amount < 0) throw new BadInput('금액이 올바르지 않습니다.');
     if (!r.wreath) r.wreath_note = '';
-    if (r.dir === 'in' && r.method === '봉투') r.attend ||= '참석';
+    if (r.dir === 'in') r.attend ||= usualAttend(r.method);
     if (r.dir === 'out' && (!old || old.attend)) r.attend ||= '불참';
     if (!r.amount && !r.wreath && r.attend !== '참석') throw new BadInput('금액이나 화환 중 하나는 입력해 주세요.');
     const done = await this.change(draft => {

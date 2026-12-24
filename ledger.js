@@ -50,6 +50,10 @@ function attend(v) {
   return [/불참|못/.test(s) ? '불참' : /참석/.test(s) ? '참석' : '', s];
 }
 
+/** 받은 기록: 봉투로 받았으면 참석, 은행·카카오페이·화환만이면 불참으로 본다 */
+const usualAttend = method => method === '봉투' ? '참석' : '불참';
+const STATES = ['참석', '불참'];
+
 class Ledger {
   static async open(bytes) { return new Ledger(await Book.open(bytes)); }
 
@@ -89,11 +93,10 @@ class Ledger {
     const rows = [];
     all(main, (v, r) => { if (text(v(col.name))) rows.push({v, r, name: text(v(col.name)), org: text(v(col.org))}); });
 
-    // 다른 시트에서 받은 날짜, 방명록에 적은 분, 화환 리본을 찾아 붙인다
-    const bank = new Map(), visitors = new Set(), ribbons = [];
+    // 다른 시트에서 받은 날짜와 화환 리본을 찾아 붙인다
+    const bank = new Map(), ribbons = [];
     all(this.sheet('(기업은행)'), v => { if (text(v(6))) bank.set(text(v(6)).split('(')[0].trim(), text(v(2)).slice(0, 10)); });
     const guests = this.sheet('방명록'), funeral = guests ? day(guests.value(1, 1)) : null;
-    all(guests, v => { visitors.add(text(v(1))).add(text(v(2))); });
     const owner = main.name.trim().replace(/총정리$/, '').trim();
     all(this.sheet('화환'), v => { if (text(v(1)) && text(v(2)) === owner) ribbons.push(text(v(1)).replace(/\s+/g, ' ')); });
     const ribbonOf = new Map(), bare = s => s.replace(/㈜|\(주\)|주식회사|\s/g, '');
@@ -121,13 +124,11 @@ class Ledger {
       const p = person({name, org, grp: text(v(col.grp)), memo: col.memo ? text(v(col.memo)) : '', row: r});
       const [amount, note] = money(v(got.amount));
       if (amount || text(v(got.wreath)) || ribbonOf.has(name)) {
-        // 봉투로 받았거나 방명록에 있으면 참석으로 본다. 방명록 칸에 불참이라고 적었으면 그것을 따른다
         const how = text(v(got.method)), sign = text(v(got.attend));
-        const came = how === '봉투' || ['일치', '참석'].includes(sign) || name.split(',').some(n => visitors.has(n.trim()));
         this.records.push({
           id: `${p.id}/in`, person_id: p.id, dir: 'in', kind: got.kind, detail: '', date: how === '기업은행' && bank.get(name) || funeral,
           amount, wreath: text(v(got.wreath)) || ribbonOf.has(name) ? 1 : 0, wreath_note: ribbonOf.get(name) || '',
-          attend: sign === '불참' ? '불참' : came ? '참석' : '', method: how === '화환만' ? '' : how, memo: note, at: {row: r, block: 'in'}, notes: {amount: note},
+          attend: STATES.includes(sign) ? sign : usualAttend(how), method: how === '화환만' ? '' : how, memo: note, at: {row: r, block: 'in'}, notes: {amount: note},
         });
       }
       this.blocks.forEach((b, n) => {
@@ -149,7 +150,7 @@ class Ledger {
       const [won, m1] = money(amount), got = text(dir) === '받음';
       this.records.push({
         id: `추가/${r}`, person_id: p.id, dir: got ? 'in' : 'out', kind: text(kind), detail: text(detail), date: day(date), amount: won,
-        wreath: text(sent) || text(note) ? 1 : 0, wreath_note: text(note), attend: text(state) || (!got ? '불참' : text(method) === '봉투' ? '참석' : ''), method: text(method), memo: [text(memo), m1].filter(Boolean).join(', '), at: {row: r, block: EXTRA},
+        wreath: text(sent) || text(note) ? 1 : 0, wreath_note: text(note), attend: text(state) || (got ? usualAttend(text(method)) : '불참'), method: text(method), memo: [text(memo), m1].filter(Boolean).join(', '), at: {row: r, block: EXTRA},
       });
     });
     this.records.sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.id.localeCompare(b.id));
@@ -208,13 +209,15 @@ class Ledger {
     const set = (k, v) => r[k] !== old[k] && this.main.set(at.row, this.got[k], v);
     set('amount', moneyCell(r.amount, old.notes.amount));
     set('method', r.method || (!r.amount && r.wreath ? '화환만' : null));
-    set('attend', r.attend || null);
+    // 방명록 칸에는 방법만 보고는 알 수 없을 때만 적는다
+    const sign = text(this.main.value(at.row, this.got.attend));
+    if (STATES.includes(sign) ? sign !== r.attend : r.attend !== usualAttend(r.method)) this.main.set(at.row, this.got.attend, r.attend);
     set('wreath', r.wreath ? '화환' : null);
     this.book.recalculate();
     return {...r, at};
   }
   fillExtra(row, person, r) {
-    r = {...r, attend: r.attend || (r.dir === 'out' ? '불참' : r.method === '봉투' ? '참석' : '')};
+    r = {...r, attend: r.attend || (r.dir === 'out' ? '불참' : usualAttend(r.method))};
     const now = [r.dir === 'in' ? '받음' : '보냄', r.date && {date: r.date}, person.name, person.org, r.kind, r.detail, moneyCell(r.amount), r.wreath ? '화환' : null, r.wreath_note, r.attend, r.method, r.memo];
     const style = this.main.style(2, 1);
     now.forEach((v, i) => { if (text(this.extra.value(row, i + 1)) !== text(v?.date || v)) this.extra.set(row, i + 1, v, this.extra.cells(row).has(i + 1) ? undefined : style); });
@@ -249,9 +252,8 @@ class Ledger {
     if (!expected) return;
     const {at, gone} = expected, on = place => after.records.find(r => r.at.row === place.row && r.at.block === place.block), got = at && on(at);
     if ((gone && on(gone)) || (at && (!got || FIELDS.some(k => (got[k] || '') !== (expected[k] || ''))))) {
-      if (got && !gone && got.dir === 'in' && got.attend !== expected.attend) throw new BadInput('봉투로 받았거나 방명록에 있는 분은 참석으로 봅니다. 참석이나 불참을 골라 주세요.');
       throw new BadInput((gone || at).block === 'in'
-        ? "저장하지 않았습니다. 이 내용은 엑셀의 '방명록', '화환', '부조금(기업은행)' 시트에서 온 것이라 엑셀에서 고쳐야 합니다."
+        ? "저장하지 않았습니다. 이 내용은 엑셀의 '화환'이나 '부조금(기업은행)' 시트에서 온 것이라 엑셀에서 고쳐야 합니다."
         : '저장하지 않았습니다. 화환 내용이나 메모를 다른 말로 바꿔 주세요.');
     }
   }
