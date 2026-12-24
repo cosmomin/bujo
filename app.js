@@ -186,8 +186,8 @@ function syncForm() {
   $('attendLabel').textContent = isIn ? '상대방 참석 여부' : '내 참석 여부';
 }
 
-// 직접 고르기 전에는 받은 것은 방법에 따라, 보낸 것은 불참으로 골라 둔다
-function guessAttend() { if (!picked) choose('attend', form.dir.value === 'in' ? usualAttend($('fmethod').value.trim()) : '불참'); }
+// 직접 고르기 전에는 받은 것은 방법과 방명록에 따라, 보낸 것은 불참으로 골라 둔다
+function guessAttend() { if (!picked) choose('attend', form.dir.value === 'in' ? usualAttend($('fmethod').value.trim(), editing?.signed) : '불참'); }
 
 function sameName() { const n = norm($('fname').value); return n ? people.filter(p => norm(p.name) === n) : []; }
 
