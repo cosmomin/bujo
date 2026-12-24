@@ -172,6 +172,7 @@ const Store = {
     if (!r.kind) throw new BadInput('어떤 행사인지 골라 주세요.');
     if (!Number.isSafeInteger(r.amount) || r.amount < 0) throw new BadInput('금액이 올바르지 않습니다.');
     if (!r.wreath) r.wreath_note = '';
+    if (r.dir === 'in' && r.method === '봉투') r.attend ||= '참석';
     if (!r.amount && !r.wreath && r.attend !== '참석') throw new BadInput('금액이나 화환 중 하나는 입력해 주세요.');
     const done = await this.change(draft => {
       let person = data.person_id ? this.findPerson(draft, data.person_id) : draft.putPerson(this.cleanPerson(data.person));
@@ -179,6 +180,12 @@ const Store = {
       return {person, record: draft.putRecord(person, r, old && this.find(draft, old))};
     });
     return done.person_id;
+  },
+  setAttend(r, attend) {
+    return this.change(draft => {
+      const now = this.find(draft, r), person = this.findPerson(draft, now.person_id);
+      return {person, record: draft.putRecord(person, {...now, attend}, now)};
+    });
   },
   deleteRecord(r) {
     return this.change(draft => {
@@ -208,7 +215,7 @@ const Store = {
     const rows = [['구분', '날짜', '이름', '소속', '분류', '행사', '상세', '금액(원)', '화환', '화환 내용', '참석', '방법', '메모']];
     for (const r of [...this.records].reverse()) {
       const p = names.get(r.person_id);
-      rows.push([r.dir === 'in' ? '받음' : '보냄', r.date, p.name, p.org, p.grp, r.kind, r.detail, r.amount, r.wreath ? '화환' : '', r.wreath_note, r.attend, r.method, r.memo]);
+      rows.push([r.dir === 'in' ? '받음' : '보냄', r.date, p.name, p.org, p.grp, r.kind, r.detail, r.amount, r.wreath ? '화환' : '', r.wreath_note, r.attend || '확인 필요', r.method, r.memo]);
     }
     const cell = v => /[",\r\n]/.test(v = String(v ?? '')) ? `"${v.replace(/"/g, '""')}"` : v;
     return '\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n');  // 앞의 표시는 엑셀 한글 깨짐 방지

@@ -121,11 +121,13 @@ class Ledger {
       const p = person({name, org, grp: text(v(col.grp)), memo: col.memo ? text(v(col.memo)) : '', row: r});
       const [amount, note] = money(v(got.amount));
       if (amount || text(v(got.wreath)) || ribbonOf.has(name)) {
-        const how = text(v(got.method)), came = text(v(got.attend)) === '일치' || name.split(',').some(n => visitors.has(n.trim()));
+        // 봉투로 받았거나 방명록에 있으면 참석으로 본다. 방명록 칸에 불참이라고 적었으면 그것을 따른다
+        const how = text(v(got.method)), sign = text(v(got.attend));
+        const came = how === '봉투' || ['일치', '참석'].includes(sign) || name.split(',').some(n => visitors.has(n.trim()));
         this.records.push({
           id: `${p.id}/in`, person_id: p.id, dir: 'in', kind: got.kind, detail: '', date: how === '기업은행' && bank.get(name) || funeral,
           amount, wreath: text(v(got.wreath)) || ribbonOf.has(name) ? 1 : 0, wreath_note: ribbonOf.get(name) || '',
-          attend: came ? '참석' : '', method: how === '화환만' ? '' : how, memo: note, at: {row: r, block: 'in'}, notes: {amount: note},
+          attend: sign === '불참' ? '불참' : came ? '참석' : '', method: how === '화환만' ? '' : how, memo: note, at: {row: r, block: 'in'}, notes: {amount: note},
         });
       }
       this.blocks.forEach((b, n) => {
@@ -143,10 +145,10 @@ class Ledger {
       if (!text(name) || !text(kind)) return;
       const same = this.people.filter(p => p.name === text(name));
       const p = same.find(p => p.org === text(org)) || (same.length === 1 && same[0]) || person({name: text(name), org: text(org), grp: '', memo: '', row: 0});
-      const [won, m1] = money(amount);
+      const [won, m1] = money(amount), got = text(dir) === '받음';
       this.records.push({
-        id: `추가/${r}`, person_id: p.id, dir: text(dir) === '받음' ? 'in' : 'out', kind: text(kind), detail: text(detail), date: day(date), amount: won,
-        wreath: text(sent) || text(note) ? 1 : 0, wreath_note: text(note), attend: text(state), method: text(method), memo: [text(memo), m1].filter(Boolean).join(', '), at: {row: r, block: EXTRA},
+        id: `추가/${r}`, person_id: p.id, dir: got ? 'in' : 'out', kind: text(kind), detail: text(detail), date: day(date), amount: won,
+        wreath: text(sent) || text(note) ? 1 : 0, wreath_note: text(note), attend: text(state) || (got && text(method) === '봉투' ? '참석' : ''), method: text(method), memo: [text(memo), m1].filter(Boolean).join(', '), at: {row: r, block: EXTRA},
       });
     });
     this.records.sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.id.localeCompare(b.id));
@@ -197,14 +199,14 @@ class Ledger {
     if (changed.amount || (whole && notes.amount)) set('amount', moneyCell(r.amount));
     if (changed.wreath || (whole && notes.wreath)) set('wreath', r.wreath ? r.wreath_note || '보냄' : null);
     if (changed.date || (whole && notes.date)) set('date', r.date && {date: r.date});
-    if (changed.attend || whole) set('attend', r.memo ? `${r.attend} (${r.memo})`.trim() : r.attend);
+    if (changed.attend || whole) set('attend', whole && r.memo ? `${r.attend} (${r.memo})`.trim() : r.attend);
     return {...r, at};
   }
   fillGot(at, r, old) {
     const set = (k, v) => r[k] !== old[k] && this.main.set(at.row, this.got[k], v);
     set('amount', moneyCell(r.amount, old.notes.amount));
     set('method', r.method || (!r.amount && r.wreath ? '화환만' : null));
-    set('attend', r.attend === '참석' ? '일치' : null);
+    set('attend', r.attend || null);
     set('wreath', r.wreath ? '화환' : null);
     this.book.recalculate();
     return {...r, at};
@@ -244,6 +246,7 @@ class Ledger {
     if (!expected) return;
     const {at, gone} = expected, on = place => after.records.find(r => r.at.row === place.row && r.at.block === place.block), got = at && on(at);
     if ((gone && on(gone)) || (at && (!got || FIELDS.some(k => (got[k] || '') !== (expected[k] || ''))))) {
+      if (got && !gone && got.dir === 'in' && got.attend !== expected.attend) throw new BadInput('봉투로 받았거나 방명록에 있는 분은 참석으로 봅니다. 참석이나 불참을 골라 주세요.');
       throw new BadInput((gone || at).block === 'in'
         ? "저장하지 않았습니다. 이 내용은 엑셀의 '방명록', '화환', '부조금(기업은행)' 시트에서 온 것이라 엑셀에서 고쳐야 합니다."
         : '저장하지 않았습니다. 화환 내용이나 메모를 다른 말로 바꿔 주세요.');

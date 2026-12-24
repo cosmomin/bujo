@@ -11,7 +11,7 @@ const norm = s => s.replace(/\s/g, '').replace(/(?<=.)[ㄱ-ㅎㅏ-ㅣ]$/, '').to
 const has = (q, ...fields) => fields.some(f => norm(f).includes(q));
 
 let people = [], records = [], byId = new Map();
-const ui = {q: '', grp: '', rel: 'all', sort: 'name', desc: false, sel: null, rq: '', rdir: '', rkind: '', ryear: ''};
+const ui = {q: '', grp: '', rel: 'all', sort: 'name', desc: false, sel: null, rq: '', rdir: '', rkind: '', ryear: '', rattend: ''};
 
 // ---------- 저장소에서 가져와 그리기 ----------
 function load() {
@@ -58,8 +58,14 @@ const SORTS = {
   last: ['최근', (a, b) => a.last < b.last ? -1 : a.last > b.last ? 1 : 0],
 };
 const wreathTag = (n, d) => n ? ` <span class="tag ${d}">화환${n > 1 ? ' ' + n : ''}</span>` : '';
+// 참석 여부. 엑셀에 적혀 있지 않으면 '확인 필요'
+const ATTEND = ['참석', '불참', '확인 필요'];
+const attendOf = r => r.attend || '확인 필요';
+const attendMark = t => `<span class="${t === '확인 필요' ? 'ask' : 'small'}">${t}</span>`;
+const attendCount = list => ATTEND.map(t => [t, list.filter(r => attendOf(r) === t).length]).filter(([, n]) => n);
+const attendSum = list => attendCount(list).map(([t, n]) => attendMark(t) + (list.length > 1 ? ` <span class="small">${n}</span>` : '')).join(' <span class="small">·</span> ');
 const sumCell = (s, d) => s.list.length
-  ? (s.amount ? `<span class="amt ${d}">${won(s.amount)}</span>` : '') + wreathTag(s.wreath, d) || '<span class="small">참석</span>'
+  ? (s.amount ? `<span class="amt ${d}">${won(s.amount)}</span>` : '') + wreathTag(s.wreath, d) + `<div>${attendSum(s.list)}</div>`
   : '<span class="none">–</span>';
 
 function renderPeople() {
@@ -94,7 +100,7 @@ function renderDetail() {
       <div class="total">${s.list.length ? [s.amount && won(s.amount), s.wreath && `화환 ${s.wreath}`].filter(Boolean).join(' + ') || '참석' : '<span class="none">없음</span>'}</div>
       <button class="btn ${d}" data-new="${d}">${d === 'in' ? '받은 것' : '보낸 것'} 추가</button>
       ${s.list.map(r => `<button class="entry" data-edit="${esc(r.id)}">
-        <span class="small">${esc(r.date) || '날짜 없음'}</span><b>${eventName(r)}</b><span>${what(r)}${r.attend && ` · ${esc(r.attend)}`}</span>
+        <span class="small">${esc(r.date) || '날짜 없음'}</span><b>${eventName(r)}</b><span>${what(r)}</span><span>${attendMark(attendOf(r))}</span>
         ${[r.wreath_note && `화환: ${r.wreath_note}`, r.method, r.memo].filter(Boolean).map(t => `<span class="small">${esc(t)}</span>`).join('')}
       </button>`).join('')}</section>`;
   };
@@ -109,12 +115,13 @@ function renderRecords() {
   const rows = records.filter(r => {
     const p = byId.get(r.person_id);
     return (!ui.rdir || r.dir === ui.rdir) && (!ui.rkind || r.kind === ui.rkind)
+      && (!ui.rattend || attendOf(r) === ui.rattend)
       && (!ui.ryear || (r.date?.slice(0, 4) || 'none') === ui.ryear)
       && has(q, p.name, p.org, r.memo, r.detail, r.wreath_note);
   });
   $('sums').innerHTML = ['in', 'out'].filter(d => !ui.rdir || d === ui.rdir).map(d => {
     const l = rows.filter(r => r.dir === d);
-    return `<div class="${d}">${DIR[d]} ${l.length}건 · <b>${won(l.reduce((s, r) => s + r.amount, 0))}</b> · 화환 ${l.reduce((s, r) => s + r.wreath, 0)}개</div>`;
+    return `<div class="${d}">${DIR[d]} ${l.length}건 · <b>${won(l.reduce((s, r) => s + r.amount, 0))}</b> · 화환 ${l.reduce((s, r) => s + r.wreath, 0)}개<br>${attendCount(l).map(([t, n]) => `${attendMark(t)} ${n}`).join(' · ')}</div>`;
   }).join('');
   $('records').innerHTML = rows.map(r => {
     const p = byId.get(r.person_id);
@@ -123,7 +130,7 @@ function renderRecords() {
       <td><button class="name">${esc(p.name)}</button> <span class="small">${esc(p.org)}</span></td>
       <td>${eventName(r)}</td><td class="amt ${r.dir}">${r.amount ? won(r.amount) : ''}</td>
       <td>${r.wreath ? `화환${r.wreath_note ? `<div class="small">${esc(r.wreath_note)}</div>` : ''}` : ''}</td>
-      <td class="nowrap attend">${esc(r.attend)}</td><td class="small">${esc([r.method, r.memo].filter(Boolean).join(' · '))}</td></tr>`;
+      <td class="nowrap">${ui.rattend === '확인 필요' ? ['참석', '불참'].map(t => `<button class="btn set" data-set="${t}">${t}</button>`).join(' ') : attendMark(attendOf(r))}</td><td class="small">${esc([r.method, r.memo].filter(Boolean).join(' · '))}</td></tr>`;
   }).join('');
   $('noRecords').hidden = rows.length > 0;
 }
@@ -372,8 +379,20 @@ $('detail').addEventListener('click', e => {
 });
 $('rq').addEventListener('input', e => { ui.rq = e.target.value; renderRecords(); });
 $('rdir').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.rdir = b.dataset.v; press($('rdir'), ui.rdir); renderRecords(); } });
-for (const id of ['rkind', 'ryear']) $(id).addEventListener('change', e => { ui[id] = e.target.value; renderRecords(); });
-$('records').addEventListener('click', e => openRecord(records.find(r => r.id === e.target.closest('tr').dataset.edit)));
+$('rattend').innerHTML = '<option value="">참석 여부</option>' + ATTEND.map(t => `<option>${t}</option>`).join('');
+for (const id of ['rkind', 'ryear', 'rattend']) $(id).addEventListener('change', e => { ui[id] = e.target.value; renderRecords(); });
+$('records').addEventListener('click', async e => {
+  const rec = records.find(r => r.id === e.target.closest('tr').dataset.edit), state = e.target.dataset.set;
+  if (!state) return openRecord(rec);
+  if ($('records').inert) return;
+  $('records').inert = true;  // 저장하는 동안 다른 줄을 누르지 못하게
+  try {
+    const done = await Store.setAttend(rec, state);
+    toast(`${byId.get(rec.person_id).name} 님 ${rec.kind}: ${state}`, async () => { await Store.undo(done); load(); toast('되돌렸습니다.'); });
+  } catch (err) { toast(err.message); }
+  $('records').inert = false;
+  load();
+});
 
 // 뒤로 가기나 Esc를 잘못 눌러 적던 내용이 사라지지 않게 한 번 막는다
 let typed = false;
